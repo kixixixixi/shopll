@@ -1,94 +1,200 @@
-# Next.js Static Site Template
+# Shopll
 
-Next.js 16 + React 19 + TypeScript を使用した静的サイト生成のテンプレートリポジトリです。GitHub Pages へのデプロイが自動化されています。
+🛒 Shared Shopping List PWA 仕様書
 
-## 技術スタック
+## 1. 概要
 
-- **Next.js** 16 - App Router / Static Export
-- **React** 19
-- **TypeScript** 5
-- **ESLint** 9 - Flat Config
-- **Prettier** 3
+複数の買い物リストを作成でき、
+リストごとに異なるメンバーとURL共有できるPWAアプリ。
 
-## このテンプレートの使い方
+### 主な特徴
 
-1. **「Use this template」ボタン**をクリックして新しいリポジトリを作成
-2. リポジトリをクローン
-   ```bash
-   git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git
-   cd YOUR_REPO
-   ```
-3. 依存関係をインストール
-   ```bash
-   pnpm install
-   ```
-4. 開発サーバーを起動
-   ```bash
-   pnpm dev
-   ```
+- 複数リスト管理
+- URL招待型共有
+- 追加・購入ユーザー管理
+- グローバルTag
+- PWA対応
+- Supabase + RLSでアクセス制御
 
-## セットアップ後にやること
+---
 
-### 1. `next.config.js` の修正
+# 2. 技術構成
 
-`basePath` をリポジトリ名に変更してください：
+## フロントエンド
 
-```js
-basePath: process.env.NODE_ENV === "production" ? "/YOUR_REPO_NAME" : "",
-```
+- Next.js（App Router）
+- TypeScript
+- Tailwind CSS
+- Supabase JS SDK
+- PWA（Service Worker + manifest）
 
-### 2. `app/layout.tsx` の修正
+## バックエンド
 
-メタデータとサイト情報を更新してください：
+- Supabase
+  - Auth（匿名ログイン対応）
+  - Postgres
+  - Row Level Security（RLS）
 
-```tsx
-export const metadata: Metadata = {
-  title: "Your Site Title",
-  description: "Your site description",
+## ローカルキャッシュ
+
+- IndexedDB（表示高速化用）
+- データの正はSupabase
+
+---
+
+# 3. データモデル（TypeScript）
+
+## 3.1 User
+
+```ts
+export type User = {
+  id: string
+  display_name: string
+  created_at: number
 }
 ```
 
-### 3. GitHub Pages の設定
+## 3.2 List
 
-1. リポジトリの **Settings** → **Pages** へ移動
-2. **Source** を「GitHub Actions」に設定
-
-## ディレクトリ構成
-
-```
-.
-├── app/
-│   ├── layout.tsx      # ルートレイアウト
-│   ├── page.tsx        # ホームページ
-│   └── reset.css       # CSSリセット
-├── .github/
-│   └── workflows/
-│       ├── lint.yml    # リント自動実行
-│       └── deploy.yml  # GitHub Pages 自動デプロイ
-├── next.config.js      # Next.js 設定
-├── tsconfig.json       # TypeScript 設定
-├── eslint.config.mjs   # ESLint 設定
-└── .prettierrc.json    # Prettier 設定
+```ts
+export type List = {
+  id: string
+  name: string
+  created_at: number
+  owner_id: string
+}
 ```
 
-## スクリプト
+## 3.3 ListMember
 
-| コマンド | 説明 |
-|---------|------|
-| `pnpm dev` | 開発サーバーを起動 |
-| `pnpm build` | 静的サイトをビルド（`/out` に出力） |
-| `pnpm lint` | ESLint を実行 |
-| `pnpm format` | Prettier でコードをフォーマット |
-| `pnpm typecheck` | TypeScript の型チェック |
+```ts
+export type ListMember = {
+  list_id: string
+  user_id: string
+  role: "owner" | "editor"
+  joined_at: number
+}
+```
 
-## 機能
+## 3.4 ListInvite
 
-- **静的サイト生成** - `next build` で `/out` に HTML を出力
-- **自動デプロイ** - main ブランチへの push で GitHub Pages に自動デプロイ
-- **自動リント** - push 時に ESLint / Prettier チェックを実行
-- **依存関係の自動更新** - Dependabot による週次チェック
-- **エディタ設定** - VS Code での自動フォーマット設定済み
+```ts
+export type ListInvite = {
+  id: string
+  list_id: string
+  token: string
+  expires_at: number | null
+  created_at: number
+}
+```
 
-## ライセンス
+## 3.5 Item
 
-ISC
+```ts
+export type Item = {
+  id: string
+  list_id: string
+  name: string
+  created_at: number
+  created_by: string
+  completed_at: number | null
+  completed_by: string | null
+}
+```
+
+## 3.6 Tag（グローバル）
+
+```ts
+export type Tag = {
+  id: string
+  name: string
+  created_at: number
+}
+```
+
+## 3.7 ItemTag（多対多）
+
+```ts
+export type ItemTag = {
+  item_id: string
+  tag_id: string
+}
+```
+
+---
+
+# 4. アクセス制御（RLS方針）
+
+基本ルール：
+
+> list_members に存在するユーザーのみ、その list_id
+> に紐づくデータへアクセス可能
+
+---
+
+# 5. 主要画面仕様
+
+## 5.1 リスト一覧画面
+
+- 自分が所属するリスト一覧
+- リスト作成ボタン
+
+## 5.2 リスト詳細画面
+
+- 未完了アイテム（上）
+- 完了アイテム（下）
+- メンバー一覧
+- 招待リンク発行ボタン
+
+---
+
+# 6. UX設計原則
+
+- 起動後すぐ入力可能
+- 入力欄は上部固定
+- 追加後フォーカス維持
+- リアルタイム更新
+- 追加・購入ユーザー表示
+
+---
+
+# 7. PWA仕様
+
+- manifest.json
+- Service Worker
+- ホーム画面追加対応
+- オフライン時はローカルキャッシュ表示
+- 復帰時に同期
+
+---
+
+# 8. 開発フェーズ
+
+## Phase 1（MVP）
+
+- Auth
+- List作成
+- ListMember
+- Item CRUD
+- RLS設定
+
+## Phase 2
+
+- 招待機能
+- Realtime同期
+- タグ機能
+
+## Phase 3
+
+- オフライン対応強化
+- UI改善
+- QR招待
+
+---
+
+# 9. 設計思想
+
+- シンプル
+- 拡張可能
+- リスト単位の厳密なアクセス制御
+- ローカル高速表示 + クラウド同期
